@@ -44,7 +44,7 @@ function localizeApiError(message: string, t: (key: Parameters<typeof translate>
     'Profile data is invalid.': 'invalidDetails',
     'User data could not be loaded': 'databaseConnectionError',
     'Database is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.': 'databaseNotConfigured',
-    'AI scanning is not configured. Add GEMINI_API_KEY to the server .env file.': 'aiNotConfigured',
+    'AI scanning is not configured. Set GEMINI_API_KEY in the server environment.': 'aiNotConfigured',
     'Choose a food photo to analyze.': 'photoRequired',
     'Use a JPG, PNG, WebP, or HEIC image.': 'invalidImageType',
     'Food weight must be between 1 and 3000 grams.': 'invalidWeight',
@@ -811,20 +811,55 @@ function ScannerModal({
   onAdd: (meal: Omit<MealEntry, 'id' | 'date'>) => void;
 }) {
   const [image, setImage] = useState<{ data: string; mimeType: string; name: string } | null>(null);
-  const [grams, setGrams] = useState('250');
+  const [grams, setGrams] = useState('');
   const [mealType, setMealType] = useState<MealType>('lunch');
   const [analysis, setAnalysis] = useState<FoodAnalysis | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState<'cameraPermissionDenied' | 'cameraUnavailable' | null>(null);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const mountedRef = useRef(true);
+  const cachedAnalysisRef = useRef<{
+    imageData: string;
+    grams: number;
+    language: LanguageCode;
+    goal: UserProfile['goal'];
+    dailyTarget: number;
+    analysis: FoodAnalysis;
+  } | null>(null);
 
-  const chooseImage = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!cameraStream) return;
+    const video = videoRef.current;
+    if (video) {
+      video.srcObject = cameraStream;
+      void video.play().catch(() => {
+        if (!mountedRef.current) return;
+        setCameraError('cameraUnavailable');
+        setCameraStream(null);
+      });
+    }
+    return () => {
+      cameraStream.getTracks().forEach((track) => track.stop());
+      if (video) video.srcObject = null;
+    };
+  }, [cameraStream]);
+
+  const loadImage = (file: File) => {
+    setError('');
+    setCameraError(null);
+    setAnalysis(null);
+    setImage(null);
     if (file.size > 9 * 1024 * 1024) { setError(t('photoTooLarge')); return; }
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/heic'].includes(file.type)) { setError(t('invalidPhotoType')); return; }
-    setError('');
-    setAnalysis(null);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') setImage({ data: reader.result, mimeType: file.type, name: file.name });
@@ -832,20 +867,115 @@ function ScannerModal({
     reader.onerror = () => setError(t('readImageError'));
     reader.readAsDataURL(file);
   };
+
+  const chooseImage = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    setCameraStream(null);
+    setCameraError(null);
+    if (file) loadImage(file);
+  };
+
+  const startCamera = async () => {
+    setError('');
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('cameraUnavailable');
+      return;
+    }
+    setCameraBusy(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      setCameraStream(stream);
+    } catch (reason) {
+      if (mountedRef.current) {
+        setCameraError(reason instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(reason.name)
+          ? 'cameraPermissionDenied'
+          : 'cameraUnavailable');
+      }
+    } finally {
+      if (mountedRef.current) setCameraBusy(false);
+    }
+  };
+
+  const capturePhoto = async () => {
+    const video = videoRef.current;
+    if (!video?.videoWidth || !video.videoHeight) {
+      setCameraError('cameraUnavailable');
+      return;
+    }
+    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const context = canvas.getContext('2d');
+    if (!context) {
+      setError(t('cameraCaptureFailed'));
+      return;
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    let blob: Blob | null;
+    try {
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+    } catch {
+      setError(t('cameraCaptureFailed'));
+      return;
+    }
+    if (!blob) {
+      setError(t('cameraCaptureFailed'));
+      return;
+    }
+    setCameraStream(null);
+    loadImage(new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' }));
+  };
+
   const analyze = async () => {
     if (!image) { setError(t('addPhotoFirst')); return; }
+    const portionGrams = Number(grams);
+    if (!Number.isInteger(portionGrams) || portionGrams < 1 || portionGrams > 3000) {
+      setError(t('invalidWeight'));
+      return;
+    }
+    const cached = cachedAnalysisRef.current;
+    if (cached
+      && cached.imageData === image.data
+      && cached.grams === portionGrams
+      && cached.language === language
+      && cached.goal === user.goal
+      && cached.dailyTarget === user.dailyTarget) {
+      setAnalysis(cached.analysis);
+      setError('');
+      return;
+    }
     setBusy(true);
     setError('');
+    setCameraError(null);
     try {
       const result = await api<{ analysis: FoodAnalysis }>('/api/analyze', {
         method: 'POST',
-        body: JSON.stringify({ image: { data: image.data, mimeType: image.mimeType }, grams: Number(grams), language }),
+        body: JSON.stringify({ image: { data: image.data, mimeType: image.mimeType }, grams: portionGrams, language }),
       }, localStorage.getItem('caloriest-session') || undefined);
       setAnalysis(result.analysis);
+      cachedAnalysisRef.current = {
+        imageData: image.data,
+        grams: portionGrams,
+        language,
+        goal: user.goal,
+        dailyTarget: user.dailyTarget,
+        analysis: result.analysis,
+      };
     } catch (reason) {
       setError(reason instanceof Error ? localizeApiError(reason.message, t) : t('genericAnalysisError'));
     } finally { setBusy(false); }
   };
+  const validGrams = Number.isInteger(Number(grams)) && Number(grams) >= 1 && Number(grams) <= 3000;
   const addAnalyzedFood = () => {
     if (!analysis) return;
     onAdd({
@@ -861,14 +991,18 @@ function ScannerModal({
     });
   };
   return <Modal title={t('scanTitle')} onClose={onClose} closeLabel={t('close')} wide><div className="scanner-modal-content">
-    <div className="scanner-upload-column"><p className="modal-description">{t('scannerDescription')}</p><div className={`upload-dropzone ${image ? 'has-image' : ''}`}>
-      {image ? <><img src={image.data} alt={t('selectedFood')} className="food-preview" /><div className="preview-overlay"><span><Check size={15} /> {image.name}</span><button className="preview-remove" onClick={() => { setImage(null); setAnalysis(null); }} aria-label={t('removePhoto')}><X size={15} /></button></div></> : <div className="upload-prompt"><span className="upload-icon"><ScanLine size={24} /></span><b>{t('whatEating')}</b><small>{t('photoTips')}</small></div>}
-      <input ref={fileRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic" capture="environment" onChange={chooseImage} />
-    </div><div className="upload-actions"><button className="button button-outline" onClick={() => { if (fileRef.current) { fileRef.current.removeAttribute('capture'); fileRef.current.click(); } }}><Upload size={16} /> {t('upload')}</button><button className="button button-outline" onClick={() => { if (fileRef.current) { fileRef.current.setAttribute('capture', 'environment'); fileRef.current.click(); } }}><Camera size={16} /> {t('camera')}</button></div>
-      <label className="field scanner-grams"><span>{t('grams')}</span><div className="number-with-unit"><input type="number" min="1" max="3000" value={grams} onChange={(e) => setGrams(e.target.value)} /><span>g</span></div></label>
+    <div className="scanner-upload-column"><p className="modal-description">{t('scannerDescription')}</p><div className={`upload-dropzone ${image ? 'has-image' : ''} ${cameraStream ? 'has-camera' : ''}`}>
+      {cameraStream && !image
+        ? <div className="camera-preview"><video ref={videoRef} autoPlay playsInline muted /><div className="camera-preview-actions"><button className="button button-quiet" onClick={() => setCameraStream(null)}>{t('close')}</button><button className="button button-primary" onClick={() => void capturePhoto()}><Camera size={16} /> {t('capturePhoto')}</button></div></div>
+        : image
+          ? <><img src={image.data} alt={t('selectedFood')} className="food-preview" /><div className="preview-overlay"><span><Check size={15} /> {image.name}</span><button className="preview-remove" onClick={() => { setImage(null); setAnalysis(null); }} aria-label={t('removePhoto')}><X size={15} /></button></div></>
+          : <div className="upload-prompt"><span className="upload-icon"><ScanLine size={24} /></span><b>{t('whatEating')}</b><small>{t('photoTips')}</small></div>}
+      <input ref={fileRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic" onChange={chooseImage} />
+    </div><div className="upload-actions"><button className="button button-outline" onClick={() => { setCameraStream(null); setCameraError(null); fileRef.current?.click(); }} disabled={cameraBusy || busy}><Upload size={16} /> {t('upload')}</button><button className="button button-outline" onClick={() => void startCamera()} disabled={cameraBusy || busy || Boolean(cameraStream)}>{cameraBusy ? <span className="button-spinner" /> : <Camera size={16} />} {t('camera')}</button></div>
+      <label className="field scanner-grams"><span>{t('grams')}</span><div className="number-with-unit"><input type="number" min="1" max="3000" step="1" placeholder="250" value={grams} onChange={(e) => { setGrams(e.target.value); setAnalysis(null); }} /><span>g</span></div><small className="scanner-grams-note">{t('gramsAccuracyNote')}</small></label>
       <label className="field"><span>{t('meal')}</span><select value={mealType} onChange={(e) => setMealType(e.target.value as MealType)}><option value="breakfast">{t('breakfast')}</option><option value="lunch">{t('lunch')}</option><option value="dinner">{t('dinner')}</option><option value="snacks">{t('snacks')}</option></select></label>
-      <button className="button button-primary scanner-analyze" onClick={analyze} disabled={busy || !image}>{busy ? <span className="button-spinner" /> : <Sparkles size={17} />}{busy ? t('analyzingMeal') : t('analyze')} <ArrowRight size={16} /></button>
-      {error && <p className="inline-error scanner-error">{error}</p>}
+      <button className="button button-primary scanner-analyze" onClick={analyze} disabled={busy || cameraBusy || !image || !validGrams}>{busy ? <span className="button-spinner" /> : <Sparkles size={17} />}{busy ? t('analyzingMeal') : t('analyze')} <ArrowRight size={16} /></button>
+      {(error || cameraError) && <p className="inline-error scanner-error">{cameraError ? t(cameraError) : error}</p>}
     </div>
     <div className="scanner-result-column">{analysis ? <AnalysisResult analysis={analysis} user={user} t={t} onAdd={addAnalyzedFood} /> : <div className="analysis-placeholder"><div className="analysis-orbit"><div><Sparkles size={25} /></div><span /><span /></div><h3>{t('analysisPlaceholderTitle')}</h3><p>{t('analysisPlaceholderText')}</p><div className="analysis-safety"><ShieldCheck size={15} /> {t('estimateDisclaimer')}</div></div>}</div>
   </div></Modal>;

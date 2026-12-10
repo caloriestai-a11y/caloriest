@@ -572,6 +572,11 @@ a { color: inherit; text-decoration: none; }
 .upload-prompt b { font-size: 10px; }
 .upload-prompt small { color: var(--text-faint); font-size: 8px; }
 .upload-dropzone.has-image { min-height: 220px; border-style: solid; }
+.upload-dropzone.has-camera { min-height: 280px; border-style: solid; }
+.camera-preview { position: absolute; inset: 0; background: #080d0a; }
+.camera-preview video { width: 100%; height: 100%; object-fit: cover; }
+.camera-preview-actions { position: absolute; inset: auto 8px 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.camera-preview-actions .button { min-height: 36px; padding: 0 11px; }
 .food-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .preview-overlay { position: absolute; inset: auto 8px 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; background: rgba(8,17,14,.77); color: white; }
 .preview-overlay > span { display: flex; align-items: center; gap: 6px; overflow: hidden; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
@@ -581,6 +586,7 @@ a { color: inherit; text-decoration: none; }
 .upload-actions .button { min-height: 35px; padding: 0 9px; font-size: 9px; }
 .scanner-grams { margin-top: 15px; }
 .scanner-grams .number-with-unit { height: 39px; }
+.scanner-grams-note { display: block; margin-top: 6px; color: var(--text-faint); font-size: 8px; line-height: 1.5; }
 .scanner-upload-column > .field:not(.scanner-grams) { margin-top: 10px; }
 .scanner-upload-column > .field select { height: 39px; }
 .scanner-analyze { width: 100%; margin-top: 15px; }
@@ -920,6 +926,7 @@ a { color: inherit; text-decoration: none; }
   .scanner-upload-column { padding: 13px 15px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
   .upload-dropzone { min-height: 140px; }
   .upload-dropzone.has-image { min-height: 170px; }
+  .upload-dropzone.has-camera { min-height: 220px; }
   .scanner-result-column { padding: 15px; }
   .analysis-placeholder { min-height: 275px; }
   .analysis-orbit { width: 70px; height: 70px; }

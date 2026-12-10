@@ -23,7 +23,7 @@ The API key is only read by the server and is never sent to the browser. Without
 
 Open `/admin` and enter the `ADMIN_TOKEN` configured on the server. The user/activity list is only available when that secret has been set.
 
-For a single-process production deployment outside Netlify/Vercel, run `npm run build`, set the environment variables, then run `npm start`. The Node server serves the built app and API from the same origin; set the Supabase variables there too for durable data.
+For a single-process production deployment such as Render, use `npm install && npm run build` as the build command and `npm start` as the start command. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the host's server-side environment and run `supabase/schema.sql` once in Supabase. Add `GEMINI_API_KEY` there to enable image analysis; without it, scanning returns a configuration error. Camera capture requires HTTPS and browser camera permission. Photo-based nutrition is an estimate, not an exact measurement: weigh the portion and check package labels or a recipe for better accuracy.
 
 ## APK
 

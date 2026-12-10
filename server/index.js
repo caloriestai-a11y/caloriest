@@ -100,24 +100,38 @@ async function issueSession(user) {
   return token;
 }
 
-function parseGeminiResult(text) {
+function parseGeminiResult(text, grams) {
   const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const result = JSON.parse(cleaned);
-  const number = (value) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  const number = (value, field, maximum) => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > maximum) {
+      throw new Error(`Invalid ${field} in Gemini response`);
+    }
+    return Math.round(value * 10) / 10;
   };
+  const name = typeof result.name === 'string' ? result.name.trim() : '';
+  if (!name) throw new Error('Missing food name in Gemini response');
+  const protein = number(result.protein, 'protein', grams);
+  const fat = number(result.fat, 'fat', grams);
+  const carbs = number(result.carbs, 'carbs', grams);
+  if (protein + fat + carbs > grams + 5) throw new Error('Nutrition values exceed the portion weight');
+  if (!Array.isArray(result.vitamins) || !['beneficial', 'balanced', 'limit'].includes(result.rating)) {
+    throw new Error('Invalid nutrition details in Gemini response');
+  }
+  for (const field of ['pros', 'cons', 'recommendation']) {
+    if (typeof result[field] !== 'string') throw new Error(`Invalid ${field} in Gemini response`);
+  }
   return {
-    name: String(result.name || 'Analyzed food').slice(0, 100),
-    calories: number(result.calories),
-    protein: number(result.protein),
-    fat: number(result.fat),
-    carbs: number(result.carbs),
-    vitamins: Array.isArray(result.vitamins) ? result.vitamins.map(String).slice(0, 8) : [],
-    rating: ['beneficial', 'balanced', 'limit'].includes(result.rating) ? result.rating : 'balanced',
-    pros: String(result.pros || '').slice(0, 500),
-    cons: String(result.cons || '').slice(0, 500),
-    recommendation: String(result.recommendation || '').slice(0, 600),
+    name: name.slice(0, 100),
+    calories: number(result.calories, 'calories', grams * 9 + 50),
+    protein,
+    fat,
+    carbs,
+    vitamins: [...new Set(result.vitamins.filter((vitamin) => typeof vitamin === 'string').map((vitamin) => vitamin.trim()).filter(Boolean))].slice(0, 8),
+    rating: result.rating,
+    pros: result.pros.slice(0, 500),
+    cons: result.cons.slice(0, 500),
+    recommendation: result.recommendation.slice(0, 600),
   };
 }
 
@@ -161,55 +175,122 @@ function serveWebApp(request, response, pathname) {
   return true;
 }
 
-async function analyzeFood(body, user) {
+const retryableGeminiStatuses = new Set([408, 429, 500, 502, 503, 504]);
+
+export async function analyzeFood(body, user) {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw Object.assign(new Error('AI scanning is not configured. Add GEMINI_API_KEY to the server .env file.'), { status: 503 });
+  if (!apiKey) throw Object.assign(new Error('AI scanning is not configured. Set GEMINI_API_KEY in the server environment.'), { status: 503 });
   if (!body.image || typeof body.image.data !== 'string' || typeof body.image.mimeType !== 'string') {
     throw Object.assign(new Error('Choose a food photo to analyze.'), { status: 400 });
   }
   if (!/^image\/(jpeg|png|webp|heic)$/.test(body.image.mimeType)) {
     throw Object.assign(new Error('Use a JPG, PNG, WebP, or HEIC image.'), { status: 400 });
   }
-  const grams = Math.round(Number(body.grams));
-  if (!Number.isFinite(grams) || grams < 1 || grams > 3000) {
+  const grams = Number(body.grams);
+  if (!Number.isInteger(grams) || grams < 1 || grams > 3000) {
     throw Object.assign(new Error('Food weight must be between 1 and 3000 grams.'), { status: 400 });
   }
   const data = body.image.data.replace(/^data:image\/[^;]+;base64,/, '');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length > 12 * 1024 * 1024) {
     throw Object.assign(new Error('The image data is invalid or too large.'), { status: 400 });
   }
-  const activityGoal = user.profile.goal || 'maintain';
+  const activityGoal = ['lose', 'gain', 'maintain'].includes(user.profile.goal) ? user.profile.goal : 'maintain';
   const requestedLanguage = String(body.language || user.profile.language || 'en');
   const responseLanguage = Object.hasOwn(languageNames, requestedLanguage) ? languageNames[requestedLanguage] : 'English';
-  const prompt = `Analyze the visible food for a nutrition tracker. The user's portion is ${grams} grams. The user's goal is ${activityGoal} and daily calorie target is ${user.profile.dailyTarget || 'not set'} kcal. Estimate values for this entire portion, not per 100g. Respond in ${responseLanguage}. Return ONLY valid JSON with this shape: {"name":"short food name","calories":0,"protein":0,"fat":0,"carbs":0,"vitamins":["key micronutrients"],"rating":"beneficial|balanced|limit","pros":"brief benefits","cons":"brief drawbacks or caveats","recommendation":"one practical, personalized suggestion"}. Keep property names and rating values exactly as shown. Calories are kcal; macros are grams. Do not claim medical certainty.`;
+  const dailyTarget = Number.isFinite(user.profile.dailyTarget) && user.profile.dailyTarget > 0
+    ? Math.round(user.profile.dailyTarget)
+    : 'not set';
+  const prompt = `Estimate nutrition for the food visible in this image. The user has measured the whole portion at exactly ${grams} grams; calculate totals for this portion, never per 100 grams, and never infer or change its weight from the image. Identify only foods and ingredients that are visibly supported; if the exact dish or preparation is unclear, use a broad name and state the uncertainty rather than inventing ingredients. Estimate calories and macros conservatively using standard nutrition values; round calories to the nearest 5 kcal and macros to whole grams. Ensure the macros are physically plausible for a ${grams}-gram portion and broadly consistent with the calorie total. List vitamins only when reasonably supported; do not guess micronutrients. The user's goal is ${activityGoal} and daily calorie target is ${dailyTarget} kcal. Their goal may shape the recommendation only; it must not change the food's calorie or macro estimate. Respond in ${responseLanguage}. Return only JSON matching the supplied schema. Recommendations must be practical, brief, and non-medical.`;
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{
-        parts: [
-          { text: prompt },
-          { inline_data: { mime_type: body.image.mimeType, data } },
-        ],
-      }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
-    }),
-    signal: AbortSignal.timeout(60000),
+  const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const requestBody = JSON.stringify({
+    contents: [{
+      parts: [
+        { text: prompt },
+        { inline_data: { mime_type: body.image.mimeType, data } },
+      ],
+    }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' },
+          calories: { type: 'NUMBER' },
+          protein: { type: 'NUMBER' },
+          fat: { type: 'NUMBER' },
+          carbs: { type: 'NUMBER' },
+          vitamins: { type: 'ARRAY', items: { type: 'STRING' } },
+          rating: { type: 'STRING', enum: ['beneficial', 'balanced', 'limit'] },
+          pros: { type: 'STRING' },
+          cons: { type: 'STRING' },
+          recommendation: { type: 'STRING' },
+        },
+        required: ['name', 'calories', 'protein', 'fat', 'carbs', 'vitamins', 'rating', 'pros', 'cons', 'recommendation'],
+      },
+      temperature: 0,
+      topP: 0.1,
+      candidateCount: 1,
+    },
   });
-  const responseData = await response.json();
-  if (!response.ok) {
-    console.error('Gemini request failed:', response.status, responseData.error?.message || 'Unknown error');
-    throw Object.assign(new Error('Food analysis failed. Please try again.'), { status: 502 });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(requestUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+        signal: AbortSignal.timeout(40000),
+      });
+    } catch (error) {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      console.error('Gemini request failed:', error);
+      throw Object.assign(new Error('Food analysis failed. Please try again.'), { status: 502 });
+    }
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      const providerMessage = errorBody?.error?.message || 'Unknown error';
+      if (attempt === 0 && retryableGeminiStatuses.has(response.status)) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      console.error('Gemini request failed:', response.status, providerMessage);
+      throw Object.assign(new Error('Food analysis failed. Please try again.'), { status: 502 });
+    }
+    let responseData;
+    try {
+      responseData = await response.json();
+    } catch (error) {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      console.error('Gemini returned invalid JSON:', error);
+      throw Object.assign(new Error('The AI response could not be read. Please try again.'), { status: 502 });
+    }
+    const resultText = responseData?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('');
+    if (!resultText) {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      throw Object.assign(new Error('The AI returned no food analysis.'), { status: 502 });
+    }
+    try {
+      return parseGeminiResult(resultText, grams);
+    } catch (error) {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      console.error('Unable to parse Gemini response:', error);
+      throw Object.assign(new Error('The AI response could not be read. Please try again.'), { status: 502 });
+    }
   }
-  const resultText = responseData.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('');
-  if (!resultText) throw Object.assign(new Error('The AI returned no food analysis.'), { status: 502 });
-  try {
-    return parseGeminiResult(resultText);
-  } catch (error) {
-    console.error('Unable to parse Gemini response:', error);
-    throw Object.assign(new Error('The AI response could not be read. Please try again.'), { status: 502 });
-  }
+  throw Object.assign(new Error('Food analysis failed. Please try again.'), { status: 502 });
 }
 
 export async function handler(request, response) {

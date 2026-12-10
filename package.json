@@ -8,6 +8,7 @@
     "api": "node server/index.js",
     "start": "node server/index.js",
     "web": "vite --host 0.0.0.0",
+    "test": "node --test",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0"
   },
