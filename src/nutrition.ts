@@ -18,9 +18,9 @@ export function getNutritionSummary(profile: UserProfile): NutritionSummary {
   const desiredDailyChange = (difference * 7700) / (weeks * 7);
   const safeChange = Math.max(-500, Math.min(500, desiredDailyChange));
   const target = profile.goal === 'lose'
-    ? Math.max(1200, tdee - Math.min(500, Math.max(200, Math.abs(safeChange))))
+    ? Math.max(1200, tdee - (safeChange < 0 ? Math.min(500, Math.max(200, Math.abs(safeChange))) : 250))
     : profile.goal === 'gain'
-      ? tdee + Math.min(400, Math.max(150, safeChange))
+      ? tdee + (safeChange > 0 ? Math.min(400, Math.max(150, safeChange)) : 250)
       : tdee;
   const expectedChangePerWeek = profile.goal === 'lose'
     ? -Math.min(0.5, Math.max(0.2, (tdee - target) * 7 / 7700))

@@ -177,6 +177,75 @@ function serveWebApp(request, response, pathname) {
 
 const retryableGeminiStatuses = new Set([408, 429, 500, 502, 503, 504]);
 
+export async function analyzeFoodText(body, user) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw Object.assign(new Error('AI scanning is not configured. Set GEMINI_API_KEY in the server environment.'), { status: 503 });
+  const name = String(body.name || '').trim().slice(0, 100);
+  const grams = Number(body.grams);
+  if (!name || !Number.isInteger(grams) || grams < 1 || grams > 3000) {
+    throw Object.assign(new Error('Food weight must be between 1 and 3000 grams.'), { status: 400 });
+  }
+  const requestedLanguage = Object.hasOwn(languageNames, String(body.language)) ? String(body.language) : 'en';
+  const responseLanguage = languageNames[requestedLanguage];
+  const goal = ['lose', 'gain', 'maintain'].includes(body.goal) ? body.goal : user.profile.goal;
+  const dailyTarget = Number(body.dailyTarget) > 0 ? Math.round(Number(body.dailyTarget)) : 'not set';
+  const prompt = `Estimate the complete nutrition for exactly ${grams} grams of "${name}". Calculate portion totals, never per 100 grams. Use standard values and return calories rounded to the nearest 5 kcal and macros in whole grams. Macro grams must be physically plausible and consistent with calories. Vitamins may be listed only when reasonably supported. The user's goal is ${goal} and daily calorie target is ${dailyTarget} kcal. The goal may shape the recommendation only, not the estimate. Respond in ${responseLanguage}. Return only JSON matching the supplied schema. Recommendations must be practical, brief, and non-medical.`;
+  const model = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
+  const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const requestBody = JSON.stringify({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' },
+          calories: { type: 'NUMBER' },
+          protein: { type: 'NUMBER' },
+          fat: { type: 'NUMBER' },
+          carbs: { type: 'NUMBER' },
+          vitamins: { type: 'ARRAY', items: { type: 'STRING' } },
+          rating: { type: 'STRING', enum: ['beneficial', 'balanced', 'limit'] },
+          pros: { type: 'STRING' },
+          cons: { type: 'STRING' },
+          recommendation: { type: 'STRING' },
+        },
+        required: ['name', 'calories', 'protein', 'fat', 'carbs', 'vitamins', 'rating', 'pros', 'cons', 'recommendation'],
+      },
+      temperature: 0,
+      topP: 0.1,
+      candidateCount: 1,
+    },
+  });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(requestUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+        signal: AbortSignal.timeout(40000),
+      });
+      if (!response.ok) {
+        if (attempt === 0 && retryableGeminiStatuses.has(response.status)) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
+        throw Object.assign(new Error('Food analysis failed. Please try again.'), { status: 502 });
+      }
+      const responseData = await response.json();
+      const resultText = responseData?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('');
+      if (!resultText) throw Object.assign(new Error('The AI returned no food analysis.'), { status: 502 });
+      return parseGeminiResult(resultText, grams);
+    } catch (error) {
+      if (attempt === 0) continue;
+      throw error instanceof Error && Object.hasOwn(error, 'status')
+        ? error
+        : Object.assign(new Error('Food analysis failed. Please try again.'), { status: 502 });
+    }
+  }
+  throw Object.assign(new Error('Food analysis failed. Please try again.'), { status: 502 });
+}
+
 export async function analyzeFood(body, user) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw Object.assign(new Error('AI scanning is not configured. Set GEMINI_API_KEY in the server environment.'), { status: 503 });
@@ -201,7 +270,7 @@ export async function analyzeFood(body, user) {
     ? Math.round(user.profile.dailyTarget)
     : 'not set';
   const prompt = `Estimate nutrition for the food visible in this image. The user has measured the whole portion at exactly ${grams} grams; calculate totals for this portion, never per 100 grams, and never infer or change its weight from the image. Identify only foods and ingredients that are visibly supported; if the exact dish or preparation is unclear, use a broad name and state the uncertainty rather than inventing ingredients. Estimate calories and macros conservatively using standard nutrition values; round calories to the nearest 5 kcal and macros to whole grams. Ensure the macros are physically plausible for a ${grams}-gram portion and broadly consistent with the calorie total. List vitamins only when reasonably supported; do not guess micronutrients. The user's goal is ${activityGoal} and daily calorie target is ${dailyTarget} kcal. Their goal may shape the recommendation only; it must not change the food's calorie or macro estimate. Respond in ${responseLanguage}. Return only JSON matching the supplied schema. Recommendations must be practical, brief, and non-medical.`;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
   const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const requestBody = JSON.stringify({
     contents: [{
@@ -399,6 +468,12 @@ export async function handler(request, response) {
       const user = await getUser(request);
       if (!user) throw Object.assign(new Error('Please sign in again.'), { status: 401 });
       respond(response, 200, { analysis: await analyzeFood(await readBody(request), user) });
+      return;
+    }
+    if (request.method === 'POST' && url.pathname === '/api/analyze-text') {
+      const user = await getUser(request);
+      if (!user) throw Object.assign(new Error('Please sign in again.'), { status: 401 });
+      respond(response, 200, { analysis: await analyzeFoodText(await readBody(request), user) });
       return;
     }
     if (request.method === 'GET' && url.pathname === '/api/admin/users') {

@@ -19,6 +19,8 @@ Passwords are stored as salted scrypt hashes. Supabase service-role access is re
 
 The API key is only read by the server and is never sent to the browser. Without a Gemini key, users can still add foods manually. Gemini estimates are informational and should not replace professional medical or nutrition advice.
 
+The default Gemini model is `gemini-3-flash-preview`. Set `GEMINI_MODEL` in Render or another hosting provider to override it with another supported Gemini model. The manual food form can use the name and exact gram weight to request a text-based nutrition estimate.
+
 ## Admin
 
 Open `/admin` and enter the `ADMIN_TOKEN` configured on the server. The user/activity list is only available when that secret has been set.

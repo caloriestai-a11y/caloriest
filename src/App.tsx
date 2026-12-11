@@ -96,9 +96,12 @@ function withTodaysActivity(profile: UserProfile): UserProfile {
 
 function App() {
   const [language, setLanguage] = useState<LanguageCode>(() =>
-    (localStorage.getItem('caloriest-language') as LanguageCode) || 'en',
+    (localStorage.getItem('caloriest-language') as LanguageCode) || 'ru',
   );
-  const [dark, setDark] = useState(() => localStorage.getItem('caloriest-theme') === 'dark');
+  const [dark, setDark] = useState(() => {
+    const saved = localStorage.getItem('caloriest-theme');
+    return saved ? saved === 'dark' : true;
+  });
   const [page, setPage] = useState<Page>('landing');
   const [view, setView] = useState<View>('dashboard');
   const [authMode, setAuthMode] = useState<AuthMode>('login');
@@ -144,7 +147,7 @@ function App() {
         if (!active) return;
         setToken(savedToken);
         setUser(withTodaysActivity(savedUser));
-        setLanguage((savedUser.language as LanguageCode) || (localStorage.getItem('caloriest-language') as LanguageCode) || 'en');
+        setLanguage((savedUser.language as LanguageCode) || (localStorage.getItem('caloriest-language') as LanguageCode) || 'ru');
         setPage(savedUser.onboardingComplete ? 'app' : 'onboarding');
       })
       .catch(() => {
@@ -289,7 +292,7 @@ function App() {
         />
       )}
       {scannerOpen && user && <ScannerModal user={user} language={language} t={t} onClose={() => setScannerOpen(false)} onAdd={acceptMeal} />}
-      {quickAddOpen && user && <QuickAddModal t={t} onClose={() => setQuickAddOpen(false)} onAdd={acceptMeal} />}
+      {quickAddOpen && user && <QuickAddModal user={user} language={language} t={t} onClose={() => setQuickAddOpen(false)} onAdd={acceptMeal} />}
       {toast && <div className="toast" role="status"><Check size={17} />{toast}</div>}
     </div>
   );
@@ -313,6 +316,7 @@ function LandingPage({
     if (apkUrl) window.open(apkUrl, '_blank', 'noopener,noreferrer');
     else notify(t('apkNotConfigured'));
   };
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
   return (
     <main className="landing-page">
       <header className="landing-header">
@@ -328,7 +332,7 @@ function LandingPage({
           <h1 key={language} className="hero-headline">{t('welcome')}</h1>
           <p className="hero-subtitle">{t('tagline')}</p>
           <div className="hero-cta-row">
-            <button className="button button-primary button-large" onClick={onStart}>{t('start')} <ArrowRight size={18} /></button>
+            <button className="button button-primary button-large" onClick={() => setLanguagePickerOpen(true)}>{t('start')} <ArrowRight size={18} /></button>
             <button className="button button-apk button-large" onClick={apkAction}><span className="apk-icon">↓</span>{t('apk')}</button>
           </div>
           <div className="hero-proof"><div className="avatar-stack"><span>J</span><span>M</span><span>A</span><span>+</span></div><p><strong>{t('smallWins')}</strong><br />{t('tagline')}</p></div>
@@ -369,9 +373,33 @@ function LandingPage({
       </section>
       <section className="landing-footer">
         <span><ShieldCheck size={15} /> {t('builtForWellbeing')}</span>
-        <div><span>{t('nutritionWithoutNoise')}</span><span>•</span><span>{t('goalsYourPace')}</span></div>
+        <div><span>Mikhail Volikin</span><span>•</span><span>{t('goalsYourPace')}</span></div>
         <button className="footer-theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />} {dark ? t('light') : t('dark')}</button>
       </section>
+      {languagePickerOpen && (
+        <Modal title={t('language')} onClose={() => setLanguagePickerOpen(false)} closeLabel={t('close')}>
+          <div className="language-picker">
+            <p>{t('chooseLanguage')}</p>
+            <div className="language-picker-grid">
+              {languages.map((item) => (
+                <button
+                  type="button"
+                  className={language === item.code ? 'selected' : ''}
+                  key={item.code}
+                  onClick={() => {
+                    setLanguage(item.code);
+                    setLanguagePickerOpen(false);
+                    onStart();
+                  }}
+                >
+                  {item.name}
+                  {language === item.code && <Check size={16} />}
+                </button>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )}
     </main>
   );
 }
@@ -656,6 +684,11 @@ function DashboardHome({
           <ProjectionCard user={user} t={t} />
           <div className="card scanner-promo-card"><div className="scanner-promo-illustration"><div><ScanLine size={24} /></div><span className="scanner-sparkle">✦</span></div><div><span className="eyebrow muted-eyebrow">{t('aiHelp')}</span><h3>{t('plateQuestion')}</h3><p>{t('nutritionTip')}</p><button className="text-button" onClick={onScan}>{t('scanFood')} <ArrowRight size={16} /></button></div></div>
           <div className="gentle-reminder"><span className="reminder-leaf"><Leaf size={16} /></span><p><b>{t('gentleReminder')}</b><br />{t('foodFuel')}</p></div>
+          <div className="journey-advice-card">
+            <span className="eyebrow muted-eyebrow">{t('pastFutureAdvice')}</span>
+            <div className="advice-positive"><Check size={15} /><p>{t('pastAdviceText')}</p></div>
+            <div className="advice-future"><Sparkles size={15} /><p>{t('futureAdviceText')}</p></div>
+          </div>
         </div>
       </section>
     </div>
@@ -775,14 +808,55 @@ function ProfilePage({ user, t, updateUser, signOut }: { user: UserProfile; t: (
 }
 
 function QuickAddModal({
-  t, onClose, onAdd,
+  user, language, t, onClose, onAdd,
 }: {
+  user: UserProfile;
+  language: LanguageCode;
   t: (key: Parameters<typeof translate>[1]) => string;
   onClose: () => void;
   onAdd: (meal: Omit<MealEntry, 'id' | 'date'>) => void;
 }) {
   const [type, setType] = useState<MealType>('breakfast');
   const [customType, setCustomType] = useState('');
+  const [foodName, setFoodName] = useState('');
+  const [grams, setGrams] = useState('');
+  const [calories, setCalories] = useState('');
+  const [protein, setProtein] = useState('');
+  const [carbs, setCarbs] = useState('');
+  const [fat, setFat] = useState('');
+  const [estimateBusy, setEstimateBusy] = useState(false);
+  const [estimateError, setEstimateError] = useState('');
+
+  const estimateWithAi = async () => {
+    if (!foodName.trim() || !Number.isInteger(Number(grams)) || Number(grams) < 1) {
+      setEstimateError(t('enterFoodAndGrams'));
+      return;
+    }
+    setEstimateBusy(true);
+    setEstimateError('');
+    try {
+      const result = await api<{ analysis: FoodAnalysis }>('/api/analyze-text', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: foodName.trim(),
+          grams: Number(grams),
+          language,
+          goal: user.goal,
+          dailyTarget: user.dailyTarget,
+        }),
+      }, localStorage.getItem('caloriest-session') || undefined);
+      setFoodName(result.analysis.name);
+      setCalories(String(Math.round(result.analysis.calories)));
+      setProtein(String(Math.round(result.analysis.protein)));
+      setCarbs(String(Math.round(result.analysis.carbs)));
+      setFat(String(Math.round(result.analysis.fat)));
+    } catch (reason) {
+      setEstimateError(reason instanceof Error ? localizeApiError(reason.message, t) : t('genericAnalysisError'));
+    } finally {
+      setEstimateBusy(false);
+    }
+  };
+
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -798,7 +872,7 @@ function QuickAddModal({
       source: 'manual',
     });
   };
-  return <Modal title={t('manual')} onClose={onClose} closeLabel={t('close')}><form className="modal-form" onSubmit={submit}><p className="modal-description">{t('mealDescription')}</p><Field label={t('foodName')} name="food" placeholder={t('exampleFood')} required autoFocus /><label className="field"><span>{t('meal')}</span><select value={type} onChange={(e) => setType(e.target.value as MealType)}><option value="breakfast">{t('breakfast')}</option><option value="lunch">{t('lunch')}</option><option value="dinner">{t('dinner')}</option><option value="snacks">{t('snacks')}</option><option value="custom">{t('customSlot')}</option></select></label>{type === 'custom' && <Field label={t('customSlot')} name="customMeal" value={customType} onChange={(e) => setCustomType(e.target.value)} placeholder={t('exampleSlot')} required />}<div className="form-grid-two"><Field label={t('caloriesKcal')} name="calories" type="number" min="0" max="10000" required /><Field label={t('grams')} name="grams" type="number" min="0" max="3000" /></div><div className="form-grid-three"><Field label={`${t('protein')} (g)`} name="protein" type="number" min="0" max="1000" /><Field label={`${t('carbs')} (g)`} name="carbs" type="number" min="0" max="1000" /><Field label={`${t('fats')} (g)`} name="fat" type="number" min="0" max="1000" /></div><Field label={t('vitaminsOptional')} name="vitamins" placeholder={t('exampleVitamins')} /><div className="modal-actions"><button className="button button-quiet" type="button" onClick={onClose}>{t('close')}</button><button className="button button-primary" type="submit">{t('addEntry')} <ArrowRight size={16} /></button></div></form></Modal>;
+  return <Modal title={t('manual')} onClose={onClose} closeLabel={t('close')}><form className="modal-form" onSubmit={submit}><p className="modal-description">{t('mealDescription')}</p><Field label={t('foodName')} name="food" placeholder={t('exampleFood')} value={foodName} onChange={(event) => setFoodName(event.target.value)} required autoFocus /><label className="field"><span>{t('meal')}</span><select value={type} onChange={(e) => setType(e.target.value as MealType)}><option value="breakfast">{t('breakfast')}</option><option value="lunch">{t('lunch')}</option><option value="dinner">{t('dinner')}</option><option value="snacks">{t('snacks')}</option><option value="custom">{t('customSlot')}</option></select></label>{type === 'custom' && <Field label={t('customSlot')} name="customMeal" value={customType} onChange={(e) => setCustomType(e.target.value)} placeholder={t('exampleSlot')} required />}<div className="form-grid-two"><Field label={t('grams')} name="grams" type="number" min="1" max="3000" value={grams} onChange={(event) => setGrams(event.target.value)} required /><button className="button button-outline ai-estimate-button" type="button" onClick={() => void estimateWithAi()} disabled={estimateBusy}>{estimateBusy ? <span className="button-spinner" /> : <Sparkles size={16} />}{estimateBusy ? t('estimating') : t('estimateWithAi')}</button></div>{estimateError && <p className="inline-error">{estimateError}</p>}<div className="form-grid-two"><Field label={t('caloriesKcal')} name="calories" type="number" min="0" max="10000" value={calories} onChange={(event) => setCalories(event.target.value)} required /><Field label={t('vitaminsOptional')} name="vitamins" placeholder={t('exampleVitamins')} /></div><div className="form-grid-three"><Field label={`${t('protein')} (g)`} name="protein" type="number" min="0" max="1000" value={protein} onChange={(event) => setProtein(event.target.value)} /><Field label={`${t('carbs')} (g)`} name="carbs" type="number" min="0" max="1000" value={carbs} onChange={(event) => setCarbs(event.target.value)} /><Field label={`${t('fats')} (g)`} name="fat" type="number" min="0" max="1000" value={fat} onChange={(event) => setFat(event.target.value)} /></div><div className="modal-actions"><button className="button button-quiet" type="button" onClick={onClose}>{t('close')}</button><button className="button button-primary" type="submit">{t('addEntry')} <ArrowRight size={16} /></button></div></form></Modal>;
 }
 
 function ScannerModal({
