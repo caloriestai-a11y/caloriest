@@ -683,11 +683,13 @@ function DashboardHome({
         <div className="dashboard-side-stack">
           <ProjectionCard user={user} t={t} />
           <div className="card scanner-promo-card"><div className="scanner-promo-illustration"><div><ScanLine size={24} /></div><span className="scanner-sparkle">✦</span></div><div><span className="eyebrow muted-eyebrow">{t('aiHelp')}</span><h3>{t('plateQuestion')}</h3><p>{t('nutritionTip')}</p><button className="text-button" onClick={onScan}>{t('scanFood')} <ArrowRight size={16} /></button></div></div>
-          <div className="gentle-reminder"><span className="reminder-leaf"><Leaf size={16} /></span><p><b>{t('gentleReminder')}</b><br />{t('foodFuel')}</p></div>
-          <div className="journey-advice-card">
-            <span className="eyebrow muted-eyebrow">{t('pastFutureAdvice')}</span>
-            <div className="advice-positive"><Check size={15} /><p>{t('pastAdviceText')}</p></div>
-            <div className="advice-future"><Sparkles size={15} /><p>{t('futureAdviceText')}</p></div>
+          <div className="journey-quote">
+            <div className="quote-mark" aria-hidden="true">“</div>
+            <div className="quote-copy">
+              <p>{t('quotePast')}</p>
+              <p>{t('quoteFuture')}</p>
+            </div>
+            <div className="quote-author"><span /><b>Mikhail Volinkin</b></div>
           </div>
         </div>
       </section>
@@ -735,7 +737,13 @@ function PageHeading({ eyebrow, title, description, action }: { eyebrow: string;
 
 function PlanPage({ user, language, t, updateUser }: { user: UserProfile; language: LanguageCode; t: (key: Parameters<typeof translate>[1]) => string; updateUser: (patch: Partial<UserProfile>) => void }) {
   const plan = useMemo(() => createWeeklyPlan(user), [user.budget, user.mealsPerDay, user.dailyTarget, user.goal, user.goalWeeks, user.currentWeight, user.height, user.activity]);
+  const goalNote = user.goal === 'lose' ? t('goalDeficit') : user.goal === 'gain' ? t('goalSurplus') : t('balancedHabits');
   return <div className="page-enter secondary-page"><PageHeading eyebrow={t('planInspiration')} title={t('weeklyPlan')} description={t('planDescription')} action={<button className="button button-outline" onClick={() => window.print()}><ArrowDown size={16} /> {t('printPlan')}</button>} />
+    <section className={`plan-goal-banner ${user.goal}`}>
+      <span className="plan-goal-icon"><Target size={20} /></span>
+      <div><span className="eyebrow muted-eyebrow">{t('goal')}</span><h3>{t(user.goal)} · {goalNote}</h3><p>{t('dailyEstimate')}</p></div>
+      <b>{(user.dailyTarget || getNutritionSummary(user).target).toLocaleString(user.language || 'en')} <small>kcal</small></b>
+    </section>
     <section className="plan-controls card"><div><span className="eyebrow muted-eyebrow">{t('budget')}</span><h3>{t('goodFoodRange')}</h3><p>{t('estimatedPerDay')} {t('priceNote')}</p></div><div className="plan-control-fields"><label className="field"><span>{t('budget')}</span><select value={user.budget} onChange={(e) => updateUser({ budget: e.target.value as UserProfile['budget'] })}><option value="economy">{t('economy')}</option><option value="balanced">{t('balancedBudget')}</option><option value="flexible">{t('flexible')}</option></select></label><label className="field"><span>{t('currency')}</span><select value={user.currency || 'USD'} onChange={(e) => updateUser({ currency: e.target.value })}>{['USD', 'EUR', 'GBP', 'UZS', 'INR', 'TRY', 'KRW', 'JPY', 'BRL', 'RUB'].map((code) => <option key={code}>{code}</option>)}</select></label></div><div className="plan-target"><span><Flame size={15} /> {t('dailyCalorieTarget')}</span><b>{(user.dailyTarget || getNutritionSummary(user).target).toLocaleString(user.language || 'en')} <small>kcal</small></b></div></section>
     <div className="week-grid">{plan.map((day) => { const dayNumber = day.day.split(' ')[1]; return <article className="card day-card" key={day.day}><div className="day-card-heading"><span className="day-number">{dayNumber}</span><div><span className="eyebrow muted-eyebrow">{t('day')} {dayNumber}</span><h2>{day.meals.length} {t('nourishingMeals')}</h2></div></div><div className="day-meals">{day.meals.map((meal, index) => <div className="day-meal" key={`${day.day}-${meal.type}`}><span className={`day-meal-icon day-icon-${index % 3}`}><Utensils size={15} /></span><div><small>{translateMealType(meal.type, t)}</small><b>{translatePlanFood(meal.name, language)}</b></div><span className="day-meal-kcal">{meal.calories} kcal</span></div>)}</div><div className="day-card-foot"><span>{t('approxDailyCost')}</span><b>{new Intl.NumberFormat(user.language || 'en', { style: 'currency', currency: day.currency, maximumFractionDigits: 0 }).format(day.estimatedCost)}</b></div></article>; })}</div>
     <div className="plan-disclaimer"><CircleHelp size={16} /><p>{t('planDisclaimer')}</p></div>

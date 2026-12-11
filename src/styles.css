@@ -6,11 +6,6 @@
 .language-picker-grid button { min-height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-raised); color: var(--text); font-size: 14px; font-weight: 700; }
 .language-picker-grid button.selected { border-color: var(--green); background: var(--green-soft); color: var(--green); }
 .ai-estimate-button { align-self: end; min-height: 44px; height: 44px; margin-top: 0; }
-.journey-advice-card { display: grid; gap: 9px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-raised); }
-.advice-positive, .advice-future { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 9px; }
-.advice-positive { background: rgba(22, 166, 116, .12); color: var(--green); }
-.advice-future { background: rgba(187, 84, 78, .1); color: var(--danger); }
-.advice-positive p, .advice-future p { margin: 0; color: var(--text); font-size: 11px; line-height: 1.55; }
 
 :root {
   font-family: 'DM Sans', sans-serif;
@@ -442,10 +437,24 @@ a { color: inherit; text-decoration: none; }
 .scanner-promo-card h3 { margin: 5px 0; font-family: Manrope, sans-serif; font-size: 11px; line-height: 1.4; }
 .scanner-promo-card p { margin: 0; color: var(--text-secondary); font-size: 8px; line-height: 1.45; }
 .scanner-promo-card .text-button { margin-top: 6px; font-size: 9px; }
-.gentle-reminder { display: flex; align-items: flex-start; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-raised); }
-.reminder-leaf { width: 27px; height: 27px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 8px; background: var(--green-soft); color: var(--green); }
-.gentle-reminder p { margin: 0; color: var(--text-secondary); font-size: 8px; line-height: 1.55; }
-.gentle-reminder p b { color: var(--text); font-size: 9px; }
+.journey-quote { position: relative; grid-column: 1 / -1; min-height: 170px; display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 10px; overflow: hidden; padding: 19px 20px 16px; border: 1px solid rgba(255, 180, 180, .18); border-radius: 15px; background: linear-gradient(135deg, #721d2a 0%, #a52c3a 58%, #c35a63 100%); color: #fff5f3; box-shadow: 0 15px 35px rgba(121, 35, 48, .16); }
+.journey-quote::after { content: ''; position: absolute; width: 180px; height: 180px; right: -70px; bottom: -95px; border: 1px solid rgba(255,255,255,.12); border-radius: 50%; box-shadow: 0 0 0 22px rgba(255,255,255,.025), 0 0 0 44px rgba(255,255,255,.018); }
+.quote-mark { align-self: start; height: 70px; font-family: Georgia, serif; font-size: 82px; line-height: .9; color: rgba(255, 220, 215, .58); }
+.quote-copy { position: relative; z-index: 1; display: grid; gap: 7px; }
+.quote-copy p { max-width: 510px; margin: 0; font-family: Manrope, sans-serif; font-size: 18px; line-height: 1.45; font-weight: 700; letter-spacing: -.35px; }
+.quote-copy p:last-child { color: #f1d0cd; font-size: 14px; font-weight: 500; }
+.quote-author { grid-column: 2; position: relative; z-index: 1; display: flex; align-items: center; gap: 9px; margin-top: 8px; font-family: Georgia, serif; }
+.quote-author span { width: 27px; height: 1px; background: rgba(255,255,255,.55); }
+.quote-author b { font-size: 13px; letter-spacing: .4px; }
+.plan-goal-banner { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin: 0 0 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(105deg, var(--green-soft), var(--surface)); }
+.plan-goal-banner.lose { border-left: 3px solid var(--green); }
+.plan-goal-banner.gain { border-left: 3px solid var(--yellow); }
+.plan-goal-banner.maintain { border-left: 3px solid var(--blue); }
+.plan-goal-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; background: var(--surface); color: var(--green); box-shadow: var(--shadow-small); }
+.plan-goal-banner h3 { margin: 5px 0 3px; font-family: Manrope, sans-serif; font-size: 14px; }
+.plan-goal-banner p { margin: 0; color: var(--text-secondary); font-size: 9px; }
+.plan-goal-banner > b { font-family: Manrope, sans-serif; font-size: 20px; white-space: nowrap; }
+.plan-goal-banner > b small { color: var(--text-faint); font-family: 'DM Sans', sans-serif; font-size: 9px; }
 .mobile-menu-button, .mobile-nav, .mobile-backdrop { display: none; }
 
 /* Secondary views */
@@ -752,7 +761,6 @@ a { color: inherit; text-decoration: none; }
   .sidebar .brand { font-size: 15px; }
   .dashboard-lower-grid { grid-template-columns: 1fr; }
   .dashboard-side-stack { display: grid; grid-template-columns: 1fr 1fr; }
-  .gentle-reminder { grid-column: 1 / -1; }
   .scanner-promo-card { min-height: 116px; }
   .projection-card { min-height: 172px; }
   .plan-controls { gap: 14px; }
@@ -760,6 +768,13 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 680px) {
   :root { font-size: 16px; }
   .button, .field, .field input, .field select, .field .number-with-unit { font-size: 13px; }
+  .journey-quote { min-height: 150px; grid-template-columns: 38px 1fr; padding: 16px 15px 14px; border-radius: 13px; }
+  .quote-mark { height: 54px; font-size: 64px; }
+  .quote-copy p { font-size: 14px; line-height: 1.42; }
+  .quote-copy p:last-child { font-size: 11px; }
+  .quote-author b { font-size: 11px; }
+  .plan-goal-banner { grid-template-columns: auto 1fr; padding: 13px; }
+  .plan-goal-banner > b { grid-column: 2; justify-self: start; font-size: 17px; }
   .field input, .field select, .number-with-unit { min-height: 46px; }
   .field > span { font-size: 12px; }
   .page-heading-row p, .hero-subtitle, .auth-form-head > p { font-size: 13px; }
@@ -767,8 +782,6 @@ a { color: inherit; text-decoration: none; }
   .card-heading .eyebrow, .eyebrow { font-size: 9px; }
   .language-picker-grid { grid-template-columns: 1fr; }
   .ai-estimate-button { min-height: 46px; height: 46px; font-size: 11px; }
-  .journey-advice-card { grid-column: 1 / -1; }
-  .advice-positive p, .advice-future p { font-size: 10px; }
   .landing-header { width: calc(100% - 34px); height: 70px; }
   .brand { gap: 8px; font-size: 17px; }
   .brand-mark { width: 33px; height: 33px; }
@@ -899,7 +912,6 @@ a { color: inherit; text-decoration: none; }
   .scanner-promo-card h3 { font-size: 10px; }
   .scanner-promo-card p { font-size: 7px; }
   .scanner-promo-card .text-button { font-size: 8px; }
-  .gentle-reminder { grid-column: 1 / -1; }
   .mobile-nav { position: fixed; z-index: 24; inset: auto 0 0; height: 64px; display: flex; align-items: center; justify-content: space-around; padding: 4px 3px max(5px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -6px 22px rgba(17,52,34,.04); }
   .mobile-nav button { min-width: 0; height: 49px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: transparent; color: var(--text-faint); }
   .mobile-nav button svg { width: 17px; height: 17px; stroke-width: 1.8; }

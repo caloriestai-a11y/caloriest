@@ -92,7 +92,15 @@ export function createWeeklyPlan(profile: UserProfile) {
   const templates = ingredients[budget];
   const mealCount = Math.max(2, Math.min(5, Number(profile.mealsPerDay) || 3));
   const mealNames = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Snack'];
+  const calorieShares = mealCount === 2
+    ? [0.45, 0.55]
+    : mealCount === 3
+      ? [0.28, 0.37, 0.35]
+      : mealCount === 4
+        ? [0.25, 0.32, 0.33, 0.10]
+        : [0.22, 0.28, 0.30, 0.10, 0.10];
   const estimatedDailyCost = budget === 'economy' ? 6 : budget === 'flexible' ? 18 : 11;
+  const target = getNutritionSummary(profile).target;
   return templates.map((day, index) => {
     const baseMeals = day.slice(0, Math.min(mealCount, 3));
     const additions = Array.from({ length: Math.max(0, mealCount - 3) }, (_, extra) =>
@@ -101,7 +109,7 @@ export function createWeeklyPlan(profile: UserProfile) {
     const meals = [...baseMeals, ...additions].map((food, mealIndex) => ({
       type: labels[mealIndex],
       name: food,
-      calories: Math.round(getNutritionSummary(profile).target / mealCount),
+      calories: Math.round((target * calorieShares[mealIndex]) / 5) * 5,
     }));
     return {
       day: `Day ${index + 1}`,

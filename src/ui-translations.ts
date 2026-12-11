@@ -209,6 +209,8 @@ const rows = [
   ['pastFutureAdvice', 'A message for your journey', 'Sayohatingiz uchun maslahat', 'Совет для вашего пути', 'Ein Hinweis für deinen Weg', 'Un message pour votre parcours', 'Yolculuğunuz için bir mesaj', 'رسالة لرحلتك', 'आपकी यात्रा के लिए संदेश', 'Uma mensagem para sua jornada', '여정을 위한 메시지', 'あなたの旅へのメッセージ'],
   ['pastAdviceText', 'What we ate in the past is reflected in how we feel today.', 'O‘tganida nima yeganimiz bugungi holatimizga ta’sir qiladi.', 'То, что мы ели раньше, отражается на том, как мы чувствуем себя сегодня.', 'Was wir früher gegessen haben, zeigt sich heute in unserem Wohlbefinden.', 'Ce que nous avons mangé autrefois se reflète dans notre état actuel.', 'Geçmişte ne yediğimiz bugün kendimizi nasıl hissettiğimizi etkiler.', 'ما تناولناه في الماضي ينعكس في شعورنا اليوم.', 'हमने अतीत में जो खाया है उसका असर आज हमारे स्वास्थ्य पर दिखता है।', 'O que comemos no passado se reflete em como nos sentimos hoje.', '과거의 식사는 오늘의 컨디션에 영향을 줍니다.', '過去の食事が、今の体調に表れます。'],
   ['futureAdviceText', 'What we choose today shapes how we feel and look in the future.', 'Bugun tanlagan ovqatimiz kelajakdagi holatimizni shakllantiradi.', 'То, что мы выбираем сегодня, формирует наше здоровье и состояние в будущем.', 'Was wir heute wählen, prägt unser Wohlbefinden und Aussehen in Zukunft.', 'Nos choix d’aujourd’hui façonnent notre santé de demain.', 'Bugün yaptığımız seçimler geleceğimizdeki halimizi şekillendirir.', 'اختياراتنا اليوم تشكل صحتنا ومظهرنا في المستقبل.', 'आज की पसंदें भविष्य में हमारी सेहत और रूप को बनाती हैं।', 'As escolhas de hoje moldam nossa saúde e aparência futuras.', '오늘의 선택이 미래의 건강과 모습에 영향을 줍니다.', '今日の選択が、未来の体調や姿を作ります。'],
+  ['quotePast', 'Our body reflects what we ate in the past.', 'Tanamiz o‘tganimizda nima yeganimizga bog‘liq.', 'Наше тело отражает то, что мы ели в прошлом.', 'Unser Körper zeigt, was wir früher gegessen haben.', 'Notre corps reflète ce que nous avons mangé autrefois.', 'Vücudumuz geçmişte ne yediğimizi yansıtır.', 'يعكس جسدنا ما تناولناه في الماضي.', 'हमारा शरीर अतीत में खाए गए भोजन को दर्शाता है।', 'Nosso corpo reflete o que comemos no passado.', '우리 몸은 과거에 먹은 음식을 그대로 보여 줍니다.', '過去に食べたものが、今の体に表れます。'],
+  ['quoteFuture', 'Our future body is shaped by what we choose to eat today.', 'Kelajakdagi tanamiz bugun nima yeyishimizga bog‘liq.', 'Наше будущее тело зависит от того, что мы выберем сегодня.', 'Unser zukünftiger Körper entsteht aus dem, was wir heute essen.', 'Notre avenir physique dépend de ce que nous choisissons aujourd’hui.', 'Gelecekteki vücudumuz bugün ne yiyeceğimize bağlıdır.', 'يُصنع جسدنا المستقبلي مما نختاره اليوم.', 'हमारा भविष्य का शरीर आज हमारी खान-पान की पसंद से बनता है।', 'Nosso corpo futuro é moldado pelo que escolhemos comer hoje.', '미래의 몸은 오늘 무엇을 선택해 먹느냐로 만들어집니다.', '未来の体は、今日何を選んで食べるかで形づくられます。'],
 ] as const satisfies readonly TranslationRow[];
 
 const localeCodes = ['en', 'uz', 'ru', 'de', 'fr', 'tr', 'ar', 'hi', 'pt', 'ko', 'ja'] as const satisfies readonly LanguageCode[];
@@ -418,6 +420,8 @@ const spanish: Record<UiTranslationKey, string> = {
   pastFutureAdvice: 'Un mensaje para tu camino',
   pastAdviceText: 'Lo que comíamos antes se refleja en cómo nos sentimos hoy.',
   futureAdviceText: 'Lo que elegimos hoy forma cómo nos sentimos y nos vemos en el futuro.',
+  quotePast: 'Nuestro cuerpo refleja lo que comimos en el pasado.',
+  quoteFuture: 'Nuestro cuerpo futuro depende de lo que elegimos comer hoy.',
 };
 
 const generatedTranslations = Object.fromEntries(
